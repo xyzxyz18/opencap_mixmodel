@@ -4,9 +4,10 @@ urle () { [[ "${1}" ]] || return 1; local LANG=C i x; for (( i = 0; i < ${#1}; i
 # SMPL Neutral model
 echo -e "\nYou need to register at https://smplify.is.tue.mpg.de"
 read -p "Username (SMPLify):" username
-read -p "Password (SMPLify):" password
-username=$(urle $username)
-password=$(urle $password)
+read -s -p "Password (SMPLify):" password
+echo
+username=$(urle "$username")
+password=$(urle "$password")
 
 mkdir -p dataset/body_models/smpl
 wget --post-data "username=$username&password=$password" 'https://download.is.tue.mpg.de/download.php?domain=smplify&resume=1&sfile=mpips_smplify_public_v2.zip' -O './dataset/body_models/smplify.zip' --no-check-certificate --continue
@@ -18,9 +19,10 @@ rm -rf dataset/body_models/smplify.zip
 # SMPL Male and Female model
 echo -e "\nYou need to register at https://smpl.is.tue.mpg.de"
 read -p "Username (SMPL):" username
-read -p "Password (SMPL):" password
-username=$(urle $username)
-password=$(urle $password)
+read -s -p "Password (SMPL):" password
+echo
+username=$(urle "$username")
+password=$(urle "$password")
 
 wget --post-data "username=$username&password=$password" 'https://download.is.tue.mpg.de/download.php?domain=smpl&sfile=SMPL_python_v.1.0.0.zip' -O './dataset/body_models/smpl.zip' --no-check-certificate --continue
 unzip dataset/body_models/smpl.zip -d dataset/body_models/smpl
@@ -47,4 +49,3 @@ gdown "https://drive.google.com/uc?id=1xyF7F3I7lWtdq82xmEPVQ5zl4HaasBso&export=d
 gdown "https://drive.google.com/uc?id=1KjfODCcOUm_xIMLLR54IcjJtf816Dkc7&export=download&confirm=t" -O 'examples.tar.gz'
 tar -xvf examples.tar.gz
 rm -rf examples.tar.gz
-

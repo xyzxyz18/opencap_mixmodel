@@ -28,8 +28,8 @@ def run_optimization(
     sex: str,  # Subject sex ('m' or 'f')
     intrinsics_pth: str,  # Path to camera intrinsics file
     case: str = "5",  # Case identifier
-    trc_rot: dict = {"x": 0, "y": 65, "z": 0},  # Rotation for TRC export
-    run_opensim_original_wham: bool = True,  # Run OpenSim on original WHAM results
+    trc_rot: dict = {"x": 0, "y": 90, "z": 0},  # SMPL -> OpenSim axes
+    run_opensim_original_wham: bool = False,  # Diagnostic only; refined output is canonical
     run_opensim_opt2: bool = True,  # Run OpenSim on optimized results
     use_gpu: bool = True,  # Use GPU for optimization
     filter_freq: int = 6,  # Cutoff frequency for filtering
@@ -76,6 +76,8 @@ def run_optimization(
         "wham_output_pkl": None,
         "keypoints_3d_cam_pkl": None,
         "vertices_3d_cam_pkl": None,
+        "opensim_manifest": None,
+        "pose_source": None,
     }
 
     torch.cuda.empty_cache()
@@ -376,6 +378,7 @@ def run_optimization(
             trial_name=trial_name + "_" + case + "_wham_result",
             frame_rate=frame_rate,
             mass=mass_kg,
+            height=height_m,
         )
 
         # Write TRC file
@@ -794,6 +797,7 @@ def run_optimization(
                 trial_name=trial_name + "_" + case,
                 frame_rate=frame_rate,
                 mass=mass_kg,
+                height=height_m,
             )
 
             # Write TRC file
@@ -810,9 +814,13 @@ def run_optimization(
             logger.info("Running IK")
             ik_path = smpl2osim_opt2.run_ik()
             output_paths["ik_results_file"] = ik_path
+            output_paths["opensim_manifest"] = smpl2osim_opt2.opensim_manifest_path
+            output_paths["pose_source"] = "OptimizePose"
 
     except Exception as e:
         logger.error(f"Error in Opensim: {e}")
+        if run_opensim_opt2:
+            raise
 
     if save_smpl_for_viz:
         # Save optimized results for visualization

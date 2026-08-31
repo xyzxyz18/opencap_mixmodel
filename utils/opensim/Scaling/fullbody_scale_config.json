@@ -1,0 +1,16 @@
+{
+  "schema": "opencap.fullbody-scale.v1",
+  "strategy": "symmetric segment-length ratios with uniform fallback",
+  "reference_height_m": 1.75,
+  "minimum_ratio": 0.65,
+  "maximum_ratio": 1.45,
+  "maximum_side_difference": 0.12,
+  "measurements": [
+    {"name":"femur","right":["RHip","RKnee"],"left":["LHip","LKnee"],"bodies":["femur_r","femur_l"]},
+    {"name":"tibia","right":["RKnee","RAnkle"],"left":["LKnee","LAnkle"],"bodies":["tibia_r","tibia_l","talus_r","talus_l"]},
+    {"name":"humerus","right":["RShoulder","RElbow"],"left":["LShoulder","LElbow"],"bodies":["humerus_r","humerus_l"]},
+    {"name":"forearm","right":["RElbow","RWrist"],"left":["LElbow","LWrist"],"bodies":["ulna_r","ulna_l","radius_r","radius_l","proximal_row_r","proximal_row_l"]},
+    {"name":"foot","right":["RHeel","RSmallToe"],"left":["LHeel","LSmallToe"],"bodies":["calcn_r","calcn_l","toes_r","toes_l"]}
+  ],
+  "fallback": "All bodies without an observable segment measurement use height/reference_height uniformly. Paired segments use the mean left/right ratio to enforce symmetry."
+}

@@ -16,11 +16,12 @@ import os
 import json
 import torch
 import pickle
+import subprocess
 from loguru import logger
 import utils.utils_optim as utils_optim
 import utils.utils_trc as utils_trc
 from utils.opensim.defaults import defaults
-from utils.data.constants import AUGMENTED_VERTICES_INDEX_DICT, OPENPOSE_VERTICES_NAME
+from utils.opensim.marker_contract import mapped_markers_from_geometry
 import pandas as pd
 
 from slahmr.slahmr.util.loaders import load_smpl_body_model
@@ -42,6 +43,7 @@ class SMPL_to_Opensim:
         trial_name,
         frame_rate,
         mass=None,
+        height=1.75,
     ):
         """
         Params
@@ -68,11 +70,11 @@ class SMPL_to_Opensim:
         self.output_dir = output_dir
         self.trial_name = trial_name
 
-        if mass is not None:  # Can get through IK without needing mass
-            self.mass = mass
-        else:
+        if mass is None:
             print("using default mass of 75kg...will not give accurate dynamics.")
             mass = 75  # default Rajagopal mass
+        self.mass = float(mass)
+        self.height = float(height)
 
         # Create folders
         self.osim_dir = os.path.join(output_dir, "OpenSim")
@@ -81,10 +83,15 @@ class SMPL_to_Opensim:
         # Generic paths to Opensim model and setup files
 
         self.opensim_model_path_generic = defaults()["OPENSIM_MODEL_PATH"]
-        self.opensim_scaling_setup_path_generic = defaults()[
-            "OPENSIM_SCALING_SETUP_PATH"
-        ]
         self.opensim_ik_setup_path_generic = defaults()["OPENSIM_IK_SETUP_PATH"]
+        self.opensim_marker_mapping_path = defaults()["OPENSIM_MARKER_MAPPING_PATH"]
+        self.opensim_manifest_path = os.path.join(output_dir, "opensim_result.json")
+
+    def _mapped_markers(self, smplx_vertices, smpl_joints):
+        """Return exactly the documented full-body marker contract."""
+        return mapped_markers_from_geometry(
+            smplx_vertices, smpl_joints, self.opensim_marker_mapping_path
+        )
 
     def scale_model(self, rotations=default_rotations, opensim_model_path_generic=None):
 
@@ -109,12 +116,12 @@ class SMPL_to_Opensim:
         # body_pose_0[0,16*3:16*3+3] = torch.tensor([.186, .234, 1.17]) # Rshoulder in A pose
         # body_pose_0[0,15*3:15*3+3] = torch.tensor([.186, -.234, -1.17]) # Lshoulder in A pose
 
-        smplx_vertices, openpose_markers = smpl_to_smplx_verts(
+        smplx_vertices, smpl_joints = smpl_to_smplx_verts(
             root_orient_0, trans_0, body_pose_0, self.beta
         )
 
-        marker_names, marker_positions = smplx_to_markers(
-            smplx_vertices, openpose_markers
+        marker_names, marker_positions = self._mapped_markers(
+            smplx_vertices, smpl_joints
         )
         marker_positions = marker_positions.reshape(marker_positions.shape[0], -1)
 
@@ -135,15 +142,37 @@ class SMPL_to_Opensim:
 
         # logger.info(f"Using scaling setup: {self.opensim_scaling_setup_path_generic}")
 
-        # Scale osim model
-        self.osim_scaled_model_path = runScaleTool(
-            pathGenericSetupFile=self.opensim_scaling_setup_path_generic,
-            pathGenericModel=self.opensim_model_path_generic,
-            subjectMass=self.mass,
-            pathTRCFile=neutral_path,
-            timeRange=[0, length_trial],
-            pathOutputFolder=self.osim_model_dir,
-        )
+        if not hasattr(self, "trc_path"):
+            raise RuntimeError("smpl_to_trc() must run before scale_model()")
+        opensim_python = os.environ.get("OPENCAP_OPENSIM_PYTHON")
+        if not opensim_python:
+            common_opensim_python = "/opt/anaconda3/envs/opensim/bin/python"
+            opensim_python = (
+                common_opensim_python
+                if os.path.isfile(common_opensim_python)
+                else sys.executable
+            )
+        command = [
+            opensim_python,
+            os.path.join(repo_dir, "scripts", "trc_to_opensim.py"),
+            "--trc", self.trc_path,
+            "--scale-trc", neutral_path,
+            "--output", self.output_dir,
+            "--trial", self.trial_name,
+            "--mass", str(self.mass),
+            "--height", str(self.height),
+            "--manifest", self.opensim_manifest_path,
+            "--hmr-backend", "wham",
+            "--pose-source", "OptimizePose",
+        ]
+        completed = subprocess.run(command, cwd=repo_dir, text=True, capture_output=True)
+        if completed.returncode:
+            tail = "\n".join((completed.stdout + "\n" + completed.stderr).splitlines()[-20:])
+            raise RuntimeError(f"Full-body Scale/IK failed:\n{tail}")
+        with open(self.opensim_manifest_path, encoding="utf-8") as stream:
+            artifacts = json.load(stream)
+        self.osim_scaled_model_path = artifacts["scaled_model"]
+        self.ik_path = artifacts["ik_motion"]
 
         # logger.info(f"Model scaled to {self.osim_scaled_model_path}")
 
@@ -154,12 +183,12 @@ class SMPL_to_Opensim:
         self.trc_dir = os.path.join(self.output_dir, "MarkerData", self.trial_name)
         os.makedirs(self.trc_dir, exist_ok=True)
 
-        smplx_vertices, openpose_markers = smpl_to_smplx_verts(
+        smplx_vertices, smpl_joints = smpl_to_smplx_verts(
             self.root_orient, self.root_trans, self.body_pose, self.beta
         )
 
-        marker_names, marker_positions = smplx_to_markers(
-            smplx_vertices, openpose_markers
+        marker_names, marker_positions = self._mapped_markers(
+            smplx_vertices, smpl_joints
         )
         marker_positions = marker_positions.reshape(marker_positions.shape[0], -1)
 
@@ -188,7 +217,7 @@ class SMPL_to_Opensim:
         trial_name=None,
         osim_scaled_model_path=None,
         trc_path=None,
-        remove_patella=True,
+        remove_patella=False,
     ):
 
         # check if self.osim_scaled_model_path variable exists
@@ -197,10 +226,8 @@ class SMPL_to_Opensim:
 
         # logger.info(f"Using scaled opensim model: {self.osim_scaled_model_path}")
 
-        # check if patella_removed model exists
         if remove_patella:
-            self.osim_scaled_model_path = removePatella(self.osim_scaled_model_path)
-            # logger.info(f"Patella removed from model.")
+            raise ValueError("removePatella is forbidden for the merged full-body model")
 
         if trial_name is not None:
             self.trial_name = trial_name
@@ -211,12 +238,8 @@ class SMPL_to_Opensim:
         self.ik_dir = os.path.join(self.osim_dir, "IK", self.trial_name)
         os.makedirs(self.ik_dir, exist_ok=True)
 
-        self.ik_path = runIKTool(
-            pathGenericSetupFile=self.opensim_ik_setup_path_generic,
-            pathScaledModel=self.osim_scaled_model_path,
-            pathTRCFile=self.trc_path,
-            pathOutputFolder=self.ik_dir,
-        )
+        if not hasattr(self, "ik_path"):
+            raise RuntimeError("scale_model() must run the shared full-body Scale/IK backend first")
 
         return self.ik_path
 
@@ -278,32 +301,12 @@ def smpl_to_smplx_verts(
 
     vertices_smplx = torch.torch.einsum("ijkl,km->ijml", vertices, smpl_to_smplx_map)
 
-    openpose_markers = output["joints3d_op"]
+    # Use the native SMPL body joints. The first 22 body indices are shared
+    # with SMPL-X; unlike joints3d_op these are not OpenPose-regressed or hip-
+    # widened keypoints.
+    smpl_joints = output["joints3d"]
 
-    return vertices_smplx, openpose_markers
-
-
-def smplx_to_markers(smplx_verts, openpose_markers):
-    T = openpose_markers.shape[1]
-
-    def get_vertices(vertex_idx, vertices):
-        return np.moveaxis(
-            np.array([vertices[:, vertex, :] for vertex in vertex_idx.values()]),
-            (0, 1),
-            (1, 0),
-        )
-
-    marker_names = list(AUGMENTED_VERTICES_INDEX_DICT.keys()) + OPENPOSE_VERTICES_NAME
-    marker_positions = np.hstack(
-        (
-            get_vertices(
-                AUGMENTED_VERTICES_INDEX_DICT,
-                smplx_verts[0, :, :, :].detach().cpu().numpy().reshape((T, -1, 3)),
-            ),
-            openpose_markers[0].detach().cpu().numpy().reshape((T, -1, 3)),
-        )
-    ).squeeze()
-    return marker_names, marker_positions
+    return vertices_smplx, smpl_joints
 
 
 # # # # # # # # # # # # # # # # # # # #
@@ -324,6 +327,7 @@ def runScaleTool(
     createModelWithContacts=False,
     fixed_markers=False,
     suffix_model="",
+    markerSetPath=None,
 ):
 
     dirGenericModel, scaledModelNameA = os.path.split(pathGenericModel)
@@ -340,34 +344,12 @@ def runScaleTool(
         pathOutputFolder, scaledModelNameA[:-5] + "_generic.osim"
     )
 
-    # Marker set.
-    _, setupFileName = os.path.split(pathGenericSetupFile)
-    if "Lai" in scaledModelName or "Rajagopal" in scaledModelName:
-        if "Mocap" in setupFileName:
-            markerSetFileName = "RajagopalModified2016_markers_mocap{}.xml".format(
-                suffix_model
-            )
-        elif "openpose" in setupFileName:
-            markerSetFileName = "RajagopalModified2016_markers_openpose.xml"
-        elif "mmpose" in setupFileName:
-            markerSetFileName = "RajagopalModified2016_markers_mmpose.xml"
-        elif "SMPL" in setupFileName:
-            markerSetFileName = "LaiUhlrich2022_markers_SMPL.xml"
-        else:
-            if fixed_markers:
-                markerSetFileName = "RajagopalModified2016_markers_augmenter_fixed.xml"
-            else:
-                markerSetFileName = (
-                    "RajagopalModified2016_markers_augmenter{}.xml".format(suffix_model)
-                )
-    elif "gait2392" in scaledModelName:
-        if "Mocap" in setupFileName:
-            markerSetFileName = "gait2392_markers_mocap.xml"
-        else:
-            markerSetFileName = "gait2392_markers_augmenter.xml"
-    else:
-        raise ValueError("Unknown model type: scaling")
-    pathMarkerSet = os.path.join(dirGenericModel, markerSetFileName)
+    # Artifact selection is explicit. Model or setup filenames are not a type system.
+    if markerSetPath is None:
+        raise ValueError("runScaleTool requires an explicit markerSetPath")
+    pathMarkerSet = os.path.abspath(markerSetPath)
+    if not os.path.isfile(pathMarkerSet):
+        raise FileNotFoundError(pathMarkerSet)
 
     # Add the marker set to the generic model and save that updated model.
     opensim.Logger.setLevelString("error")
@@ -485,6 +467,7 @@ def runIKTool(
     pathOutputFolder,
     timeRange=None,
     IKFileName="not_specified",
+    reportMarkerLocations=False,
 ):
 
     # Paths
@@ -520,11 +503,11 @@ def runIKTool(
     IKTool.set_time_range(1, timeRange[1])
     IKTool.setResultsDir(pathOutputFolder)
     IKTool.set_report_errors(True)
-    IKTool.set_report_marker_locations(False)
+    IKTool.set_report_marker_locations(reportMarkerLocations)
     IKTool.set_output_motion_file(pathOutputMotion)
     IKTool.printToXML(pathOutputSetup)
-    command = "opensim-cmd -o error" + " run-tool " + pathOutputSetup
-    os.system(command)
+    if not IKTool.run():
+        raise RuntimeError(f"OpenSim IK failed: {pathOutputSetup}")
 
     return pathOutputMotion
 
@@ -536,6 +519,8 @@ def removePatella(path_model):
     # are not used in the IK solution for this particular model. Since muscles
     # are attached to the patellas, we also remove all muscles.
 
+    if "Gait2354_MoBL_ARMS_FullBody" in os.path.basename(path_model):
+        raise ValueError("removePatella must not be applied to the merged full-body model")
     opensim.Logger.setLevelString("error")
     model = opensim.Model(path_model)
     # Remove all actuators.

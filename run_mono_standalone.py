@@ -8,6 +8,7 @@ Usage:
 """
 
 import os
+import json
 import time
 import yaml
 import hashlib
@@ -16,14 +17,11 @@ from hashlib import md5
 from pathlib import Path
 from typing import Optional
 
-# Import the same modules used in mono_api.py
-from optimization import run_optimization
-from WHAM.demo import main_wham
-from visualization.utils import generateVisualizerJson
-from visualization.automation import automate_recording
+# Lightweight imports used by both backends. Legacy WHAM/OpenSim modules are
+# imported only after explicitly selecting the legacy backend.
 from utils.convert_to_avi import convert_to_avi
 from utils.utilsCameraPy3 import getVideoRotation
-from utils.tracking_filters import InsufficientFullBodyKeypointsError
+from muscle_pipeline import run_muscle_postprocess
 
 # Import enhanced logging (optional)
 try:
@@ -35,6 +33,7 @@ except ImportError:
 
 # Get repo path
 repo_path = os.path.abspath(os.path.join(os.path.dirname(__file__)))
+results_root = Path(os.environ.get("OPENCAP_RESULTS_ROOT", Path(repo_path) / "results")).expanduser().resolve()
 
 
 def generate_request_hash(video_path, metadata):
@@ -95,6 +94,11 @@ def run_mono_standalone(
     rerun: bool = False,
     session_id: Optional[str] = None,
     activity: Optional[str] = None,
+    run_muscle_activation: bool = False,
+    rgb_muscle_root: Optional[str] = None,
+    opensim_python: Optional[str] = None,
+    hmr_backend: str = "wham",
+    gvhmr_camera: Optional[str] = None,
 ):
     """
     Run the mono pipeline standalone (without API).
@@ -109,6 +113,12 @@ def run_mono_standalone(
         rerun: Whether to rerun even if cached results exist
         session_id: Optional session ID to use as case_id
         activity: Optional activity type (e.g., "walking", "sitting")
+        run_muscle_activation: Run the compatible 118-muscle post-process.
+        rgb_muscle_root: Deprecated compatibility argument; solver is bundled.
+        opensim_python: Python executable containing OpenSim for IK/muscle solving.
+        hmr_backend: ``wham`` (default) or ``gvhmr``; both share full-body OpenSim.
+        gvhmr_camera: Optional GVHMR camera backend. Static-camera mode is used
+            by default; for a moving camera on Mac use ``vggt`` or ``dust3r``.
 
     Returns:
         Dictionary with results similar to the API response
@@ -117,18 +127,60 @@ def run_mono_standalone(
     with open(metadata_path, "r") as f:
         metadata = yaml.safe_load(f)
 
-    if not intrinsics_path:
-        intrinsics_path = resolve_intrinsics_from_metadata(metadata, repo_path)
-
     height_m = metadata.get("height_m", 1.70)  # Default height if not found
     mass_kg = metadata.get("mass_kg", 70.0)  # Default mass if not found
     sex = metadata.get("sex", "male")  # Default sex if not found
     logger.info(f"Height: {height_m} m, Mass: {mass_kg} kg, Sex: {sex}")
 
+    if hmr_backend.lower() == "gvhmr":
+        from gvhmr_pipeline import run_gvhmr_to_opensim
+
+        case_num = session_id or f"{int(time.time())}_{md5(str(time.time()).encode()).hexdigest()[:8]}"
+        video_name = Path(video_path).stem
+        results_path = results_root / case_num / video_name
+        logger.info("Running Mac-friendly GVHMR -> standard SMPL -> virtual markers -> OpenSim")
+        output_paths = run_gvhmr_to_opensim(
+            video_path, results_path, mass=mass_kg, height=height_m,
+            static_camera=gvhmr_camera is None, camera=gvhmr_camera,
+            opensim_python=opensim_python, run_opensim=True,
+        )
+        muscle_result = None
+        if run_muscle_activation:
+            muscle_result = run_muscle_postprocess(
+                results_path, mass=mass_kg, height=height_m,
+                motion_type=activity or "other", rgb_muscle_root=rgb_muscle_root,
+                opensim_python=opensim_python,
+            )
+        return {
+            "message": "GVHMR monocular pipeline completed successfully!",
+            "backend": "gvhmr", "case_id": case_num,
+            "case_dir": str(results_path.parent), "metadata_path": metadata_path,
+            "pose_pickle_path": output_paths["smpl_file"],
+            "keypoints_3d_cam_path": output_paths["keypoints_3d_cam"],
+            "trc_file_path": output_paths["trc_file"],
+            "scaled_model_file_path": output_paths.get("scaled_model_file"),
+            "ik_file_path": output_paths.get("ik_file"),
+            "video_file_path": str(Path(video_path).resolve()),
+            "pipeline_manifest": output_paths["manifest"],
+            "visualization": {"created": False, "json_path": None, "video_path": None},
+            "muscle_activation": muscle_result,
+        }
+    if hmr_backend.lower() != "wham":
+        raise ValueError(f"Unknown HMR backend: {hmr_backend!r}; use 'gvhmr' or 'wham'")
+
+    # Lazy import keeps the default Apple-Silicon path independent of WHAM/CUDA.
+    if not intrinsics_path:
+        intrinsics_path = resolve_intrinsics_from_metadata(metadata, repo_path)
+    from WHAM.demo import main_wham
+    from optimization import run_optimization
+    from utils.tracking_filters import InsufficientFullBodyKeypointsError
+    from visualization.automation import automate_recording
+    from visualization.utils import generateVisualizerJson
+
     # If rerun is False, check for cached results
     if not rerun:
         request_hash = generate_request_hash(video_path, metadata)
-        results_dir = os.path.join(repo_path, "results")
+        results_dir = str(results_root)
 
         if os.path.exists(results_dir):
             for case_dir in os.listdir(results_dir):
@@ -152,11 +204,20 @@ def run_mono_standalone(
                         if os.path.exists(ik_file_path) and os.path.exists(
                             output_mono_json_path
                         ):
+                            muscle_result = None
+                            if run_muscle_activation:
+                                muscle_result = run_muscle_postprocess(
+                                    results_path, mass=mass_kg, height=height_m,
+                                    motion_type=activity or "other",
+                                    rgb_muscle_root=rgb_muscle_root,
+                                    opensim_python=opensim_python,
+                                )
                             return {
                                 "message": "Mono pipeline completed successfully (cached result)!",
                                 "ik_file_path": ik_file_path,
                                 "case_id": case_dir,
                                 "case_dir": os.path.join(results_dir, case_dir),
+                                "muscle_activation": muscle_result,
                                 "visualization": {
                                     "created": True,
                                     "json_path": output_mono_json_path,
@@ -182,7 +243,7 @@ def run_mono_standalone(
         logger.info(f"Generated new case_id: {case_num}")
 
     # Create case directory structure
-    case_dir = os.path.join(repo_path, "results", case_num)
+    case_dir = str(results_root / case_num)
     os.makedirs(case_dir, exist_ok=True)
 
     logger.info(f"Created case directory: {case_dir}")
@@ -272,7 +333,7 @@ def run_mono_standalone(
         "mass_kg": mass_kg,
         "sex": sex,
         "intrinsics_pth": intrinsics_path,
-        "run_opensim_original_wham": True,
+        "run_opensim_original_wham": False,
         "run_opensim_opt2": True,
         "use_gpu": True,
         "static_cam": True,  # Static camera (fixed in optimization.py); use False for moving camera
@@ -280,6 +341,7 @@ def run_mono_standalone(
         "print_loss_terms": False,
         "plotting": True,
         "save_video_debug": False,
+        "save_smpl_for_viz": True,
         "output_path": results_path,
         "video_path": video_path,
         "activity": activity,
@@ -297,87 +359,16 @@ def run_mono_standalone(
     # Generate visualization
     logger.info("Generating visualization...")
 
-    # Get paths for visualization
-    model_mono_sub_folder = os.path.join(results_path, "OpenSim", "Model")
-    # Check if Model folder exists
-    if not os.path.exists(model_mono_sub_folder):
-        logger.error(f"Model folder does not exist: {model_mono_sub_folder}")
-        model_mono_file = None
-        ik_motion_file = None
-    else:
-        # find the folder which does not contain 'wham' in the name
-        model_folders = [
-            x for x in os.listdir(model_mono_sub_folder) if "wham" not in x
-        ]
-        if not model_folders:
-            logger.error(
-                f"No model folder found (excluding 'wham') in {model_mono_sub_folder}"
-            )
-            model_mono_file = None
-            ik_motion_file = None
-        else:
-            model_mono_folder = os.path.join(
-                results_path,
-                "OpenSim",
-                "Model",
-                model_folders[0],
-            )
-            model_mono_file = os.path.join(
-                model_mono_folder, "LaiUhlrich2022_scaled_no_patella.osim"
-            )
-
-            # Check if model file exists
-            if not os.path.exists(model_mono_file):
-                logger.warning(f"Model file not found: {model_mono_file}")
-                model_mono_file = None
-
-            # Get IK motion file
-            ik_motion_sub_folder = os.path.join(results_path, "OpenSim", "IK")
-            if not os.path.exists(ik_motion_sub_folder):
-                logger.error(f"IK folder does not exist: {ik_motion_sub_folder}")
-                ik_motion_file = None
-            else:
-                # find the folder which does not contain 'wham' in the name in ik_motion_sub_folder
-                ik_folders = [
-                    x for x in os.listdir(ik_motion_sub_folder) if "wham" not in x
-                ]
-                if not ik_folders:
-                    logger.error(
-                        f"No IK folder found (excluding 'wham') in {ik_motion_sub_folder}"
-                    )
-                    ik_motion_file = None
-                else:
-                    ik_motion_folder = os.path.join(
-                        results_path,
-                        "OpenSim",
-                        "IK",
-                        ik_folders[0],
-                    )
-                    # Check if IK folder exists and find .mot file
-                    if not os.path.exists(ik_motion_folder):
-                        logger.error(
-                            f"IK motion folder does not exist: {ik_motion_folder}"
-                        )
-                        ik_motion_file = None
-                    else:
-                        mot_files = [
-                            x
-                            for x in os.listdir(ik_motion_folder)
-                            if x.endswith(".mot")
-                        ]
-                        if not mot_files:
-                            logger.error(
-                                f"IK failed: No .mot file found in {ik_motion_folder}. "
-                                "This usually means IK crashed (check for 'Floating point exception' in logs)."
-                            )
-                            logger.error(
-                                f"Files in IK folder: {os.listdir(ik_motion_folder)}"
-                            )
-                            ik_motion_file = None
-                        else:
-                            ik_motion_file = os.path.join(
-                                ik_motion_folder, mot_files[0]
-                            )
+    # Use the explicit shared-backend contract; never infer a model from a
+    # legacy filename or arbitrary directory ordering.
+    manifest_path = output_paths.get("opensim_manifest")
+    if not manifest_path or not Path(manifest_path).is_file():
+        raise RuntimeError("OptimizePose completed without an OpenSim artifact manifest")
+    opensim_artifacts = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    if output_paths.get("pose_source") != "OptimizePose":
+        raise RuntimeError("WHAM full-body OpenSim must consume OptimizePose output")
+    model_mono_file = opensim_artifacts["scaled_model"]
+    ik_motion_file = opensim_artifacts["ik_motion"]
 
     output_mono_json_path = os.path.join(results_path, "mono.json")
     output_video_path = os.path.join(results_path, "viewer_mono.webm")
@@ -421,6 +412,19 @@ def run_mono_standalone(
 
     ik_file_path = os.path.join(results_path, "ik_results.pkl")
 
+    muscle_result = None
+    if run_muscle_activation:
+        logger.info("Running adaptive-node 118-muscle post-processing...")
+        muscle_result = run_muscle_postprocess(
+            results_path,
+            mass=mass_kg,
+            height=height_m,
+            motion_type=activity or "other",
+            rgb_muscle_root=rgb_muscle_root,
+            opensim_python=opensim_python,
+        )
+        logger.info(f"Muscle manifest: {muscle_result['manifest']}")
+
     # Store the request hash before returning
     request_hash = generate_request_hash(video_path, metadata)
     hash_file_path = os.path.join(case_dir, "request_hash.txt")
@@ -450,6 +454,9 @@ def run_mono_standalone(
                 else None
             ),
         },
+        "muscle_activation": muscle_result,
+        "pipeline_manifest": output_paths.get("opensim_manifest"),
+        "pose_source": output_paths.get("pose_source"),
     }
 
     return response
@@ -463,16 +470,6 @@ if __name__ == "__main__":
     metadata_path = "tr1.yaml"
     calib_path = "calib.txt"
     # intrinsics_path: omit or None to resolve from metadata iphoneModel.Cam0 (mono_api behavior)
-
-    # Optional: Initialize WHAM model (similar to API startup)
-    try:
-        from WHAM.demo import initialize_wham
-
-        logger.info("Loading WHAM model...")
-        initialize_wham()
-        logger.info("WHAM model loaded successfully.")
-    except Exception as e:
-        logger.warning(f"Could not initialize WHAM model: {e}")
 
     # Run the pipeline
     result = run_mono_standalone(

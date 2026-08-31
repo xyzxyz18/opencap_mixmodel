@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenCap MixModel · 单目肌肉分析</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">OC</span><span>HMR / MIXMODEL</span></a>
+    <nav class="mode-nav" aria-label="分析模式">
+      <button class="active" type="button" data-mode="single">单视频分析</button>
+      <button type="button" data-mode="comparison">专家对比</button>
+      <button type="button" data-mode="existing">已有任务 <b id="existingJobCount">0</b></button>
+    </nav>
+    <div class="system"><i></i><span>DUAL PIPELINE · READY</span></div>
+  </header>
+
+  <main>
+    <section class="hero" id="setupPanel">
+      <div class="hero-copy">
+        <p class="eyebrow">SINGLE-CAMERA BIOMECHANICS · SELECTABLE HMR</p>
+        <h1>单目视频，重建<br><em>运动与肌肉激活。</em></h1>
+        <p class="lede">选择 GVHMR 快速流程，或保留 OptimizeExtrinsics / OptimizePose 的 WHAM + OpenCap 流程；两者最终都由同一混合 OpenSim 模型估算 118 条肌肉激活。</p>
+        <div class="pipeline-strip">
+          <span><b>01</b> RGB</span><i></i><span><b>02</b> <span id="pipelineBackend">GVHMR</span></span><i></i><span><b>03</b> SMPL 标记点</span><i></i><span><b>04</b> 混合 OpenSim</span>
+        </div>
+        <div class="method-note">
+          <b>方法边界</b>
+          <p>单目姿态与自定义标点映射存在估计误差。当前深蹲/坐站的地面反力由质心加速度估算，并采用左右对称分配；肌肉激活由 OpenSim Static Optimization 求解，不等同于力板或 EMG 实测，也不代表该混合模型已继承 OpenCap/Lai 的验证精度。</p>
+        </div>
+      </div>
+
+      <form id="jobForm" class="upload-card">
+        <label class="dropzone" id="dropzone">
+          <input id="videoInput" name="video" type="file" accept="video/*" required>
+          <span class="drop-icon">＋</span>
+          <strong id="dropTitle">拖入或选择单人全身视频</strong>
+          <small id="dropHint">建议 5–15 秒 · 固定机位 · 单人全身始终可见</small>
+        </label>
+        <div class="form-grid">
+          <label><span>身高</span><div><input name="height" type="number" value="1.75" min="1" max="2.5" step="0.01" required><small>m</small></div></label>
+          <label><span>体重</span><div><input name="mass" type="number" value="70" min="20" max="300" step="0.1" required><small>kg</small></div></label>
+          <label><span>性别</span><select name="sex"><option value="male">男</option><option value="female">女</option><option value="neutral">不指定</option></select></label>
+          <label><span>分析场景</span><select name="activity"><option value="squats">深蹲（支持 GRF 估算）</option><option value="sit_to_stand">坐站（支持 GRF 估算）</option><option value="walking" disabled>步行（待接入接触模型）</option><option value="running" disabled>跑步（待接入接触模型）</option><option value="jumping" disabled>跳跃（待接入接触模型）</option></select></label>
+          <label class="backend-field"><span>姿态处理流程</span><select id="hmrBackend" name="hmrBackend"><option value="gvhmr">GVHMR（速度优先）</option><option value="wham">WHAM + OpenCap（完整精修）</option></select></label>
+        </div>
+        <label class="device-field"><span>拍摄设备备注（可选）</span><input name="device" value="iPhone12Pro" placeholder="例如 iPhone15Pro"></label>
+        <div class="capture-checks"><span>✓ 固定相机</span><span>✓ 脚部不出画</span><span>✓ 身体无遮挡</span><span>✓ 正常速度视频</span></div>
+        <details>
+          <summary>环境路径（通常无需填写）</summary>
+          <label><span>rgb_muscle</span><input name="rgbMuscleRoot" placeholder="留空使用 ../rgb_muscle"></label>
+          <label><span>OpenSim Python</span><input name="opensimPython" placeholder="留空使用服务器已配置环境"></label>
+        </details>
+        <button class="primary" id="submitBtn" type="submit"><span>开始 GVHMR + 混合模型分析</span><b>→</b></button>
+        <p class="requirement" id="backendRequirement">GVHMR 速度优先 · 适合快速单视频处理</p>
+      </form>
+    </section>
+
+    <section class="comparison-setup hidden" id="comparisonSetupPanel">
+      <div class="comparison-intro">
+        <p class="eyebrow">EXPERT / NOVICE COMPARISON</p>
+        <h1>两个动作，找到<br><em>肌肉激活差异。</em></h1>
+        <p>专家与初学者视频使用同一项所选姿态流程和混合 OpenSim 模型，汇总整段动作的肌肉激活量。每条肌肉转换为占总激活量的比例，再计算初学者与专家的占比差。</p>
+      </div>
+      <form id="comparisonForm" class="comparison-form">
+        <div class="subject-grid">
+          <fieldset class="subject-card expert-card">
+            <legend><b>01</b> 专家参考</legend>
+            <label class="mini-dropzone"><input id="expertVideoInput" name="expertVideo" type="file" accept="video/*" required><strong id="expertDropTitle">选择专家视频</strong><small id="expertDropHint">单人全身 · 固定机位</small></label>
+            <div class="compact-fields">
+              <label><span>身高 m</span><input name="expertHeight" type="number" value="1.75" min="1" max="2.5" step="0.01" required></label>
+              <label><span>体重 kg</span><input name="expertMass" type="number" value="70" min="20" max="300" step="0.1" required></label>
+              <label><span>性别</span><select name="expertSex"><option value="male">男</option><option value="female">女</option><option value="neutral">不指定</option></select></label>
+              <label><span>设备</span><input name="expertDevice" value="iPhone12Pro"></label>
+            </div>
+          </fieldset>
+          <fieldset class="subject-card novice-card">
+            <legend><b>02</b> 初学者</legend>
+            <label class="mini-dropzone"><input id="noviceVideoInput" name="noviceVideo" type="file" accept="video/*" required><strong id="noviceDropTitle">选择初学者视频</strong><small id="noviceDropHint">尽量与专家保持相同机位</small></label>
+            <div class="compact-fields">
+              <label><span>身高 m</span><input name="noviceHeight" type="number" value="1.75" min="1" max="2.5" step="0.01" required></label>
+              <label><span>体重 kg</span><input name="noviceMass" type="number" value="70" min="20" max="300" step="0.1" required></label>
+              <label><span>性别</span><select name="noviceSex"><option value="male">男</option><option value="female">女</option><option value="neutral">不指定</option></select></label>
+              <label><span>设备</span><input name="noviceDevice" value="iPhone12Pro"></label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="comparison-options">
+          <label><span>共同动作场景</span><select name="activity"><option value="squats">深蹲</option><option value="sit_to_stand">坐站</option></select></label>
+          <label><span>共同姿态流程</span><select id="comparisonHmrBackend" name="hmrBackend"><option value="gvhmr">GVHMR（速度优先）</option><option value="wham">WHAM + OpenCap（完整精修）</option></select></label>
+          <div><b>对比建议</b><span>动作类型和重复次数尽量一致；系统汇总整段动作，不进行逐时刻对齐。</span></div>
+        </div>
+        <details>
+          <summary>环境路径（通常无需填写）</summary>
+          <label><span>rgb_muscle</span><input name="rgbMuscleRoot" placeholder="留空使用 ../rgb_muscle"></label>
+          <label><span>OpenSim Python</span><input name="opensimPython" placeholder="留空使用服务器已配置环境"></label>
+        </details>
+        <button class="primary" id="comparisonSubmitBtn" type="submit"><span>分析并对比两个视频</span><b>→</b></button>
+        <p class="requirement">两个视频依次处理 · 建议每段 5–15 秒 · 总耗时约为单视频的两倍</p>
+      </form>
+    </section>
+
+    <section class="existing-jobs hidden" id="existingJobsPanel">
+      <div class="existing-head">
+        <div><p class="eyebrow">LOCAL JOB ARCHIVE</p><h1>已有分析任务</h1><p>读取本机 results 与 web_runs，不会重新计算。历史 Lai 结果会明确标记，重新生成后的任务使用合成模型。</p></div>
+        <button id="refreshJobsBtn" type="button">刷新列表</button>
+      </div>
+      <div class="existing-job-list" id="existingJobList"><p class="empty-jobs">正在扫描已有任务…</p></div>
+    </section>
+
+    <section class="processing hidden" id="processingPanel">
+      <div class="processing-head"><div><p class="eyebrow">VIDEO PROCESSING</p><h2 id="stageTitle">正在准备任务</h2></div><div class="progress-numbers"><strong id="progressValue">0%</strong><code id="elapsedTime">00:00</code></div></div>
+      <div class="progress-track"><i id="progressBar"></i></div>
+      <p id="progressMessage">视频上传中…</p>
+      <div class="stage-grid">
+        <span data-step="12"><b>01</b> <span id="processingPoseStage">GVHMR 姿态</span></span><span data-step="30"><b>02</b> SMPL 虚拟标记点</span><span data-step="55"><b>03</b> OpenSim IK</span><span data-step="76"><b>04</b> GRF 估算</span><span data-step="82"><b>05</b> 静态优化</span><span data-step="100"><b>06</b> 结果整理</span>
+      </div>
+      <p class="processing-tip">长视频的 118 肌肉逐帧优化可能需要数分钟。任务地址会自动保存在当前网址，刷新后仍可恢复已完成结果。</p>
+    </section>
+
+    <section class="workspace hidden" id="workspace">
+      <div class="result-head">
+        <div><p class="eyebrow">ANALYSIS COMPLETE</p><h2>3D 肌肉激活回放</h2></div>
+        <div class="result-meta"><span><b id="nodeCount">—</b> POSE NODES</span><span><b id="muscleCount">—</b> MUSCLE GROUPS</span><button id="newBtn">分析新视频</button></div>
+      </div>
+      <div class="result-method"><span><b>运动学</b> <span id="resultBackend">GVHMR</span> + 混合模型 IK</span><span><b>外力</b> 质心加速度估算 · 左右对称</span><span><b>肌肉</b> OpenSim Static Optimization</span></div>
+      <div class="viewer-grid">
+        <article class="panel video-panel">
+          <div class="panel-title"><span>原始视频</span><code id="timeLabel">00:00.0</code></div>
+          <div class="video-wrap"><video id="resultVideo" playsinline controls></video></div>
+        </article>
+        <article class="panel model-panel">
+          <div class="panel-title"><span>肌群激活示意 <small>非解剖肌腱路径</small></span><div><button id="rotateLeft" aria-label="向左旋转">↶</button><button id="resetView">重置</button><button id="rotateRight" aria-label="向右旋转">↷</button></div></div>
+          <canvas id="muscleCanvas"></canvas>
+          <div class="peak"><small>当前峰值</small><strong id="peakName">—</strong><b id="peakValue">0%</b></div>
+        </article>
+      </div>
+      <div class="timeline"><input id="timeline" type="range" min="0" max="1000" value="0"><div><span>0:00</span><span id="durationLabel">0:00</span></div></div>
+      <div class="data-grid">
+        <article class="panel chart-panel"><div class="panel-title"><span>激活趋势 · TOP 6</span><code>0—100%</code></div><canvas id="trendCanvas"></canvas></article>
+        <article class="panel list-panel"><div class="panel-title"><span>功能性肌群明细</span><input id="muscleSearch" placeholder="搜索中文肌群或原始肌肉名…"></div><div id="muscleList" class="muscle-list"></div></article>
+      </div>
+      <div class="result-warning"><b>解释建议</b><span>适合比较动作阶段、左右趋势和峰值时序；不建议把数值直接解释为实测肌肉力、EMG 或临床诊断。</span></div>
+      <div class="downloads"><a id="activationDownload" download="muscle_activations.mot">肌肉激活数据 MOT（非运动）</a><a id="kinematicsDownload" download="Gait2354_MoBL_ARMS_FullBody_motion.mot">合成模型运动 MOT</a><a id="modelDownload" download="Gait2354_MoBL_ARMS_FullBody_SO.osim">合成模型 SO 文件</a><a id="markedModelDownload" download="Gait2354_MoBL_ARMS_FullBody_marked.osim">合成模型显示文件</a><a id="poseDownload" download="pose_nodes.json">3D 节点 JSON</a><a id="manifestDownload" download="muscle_manifest.json">结果清单</a></div>
+    </section>
+
+    <section class="comparison-workspace hidden" id="comparisonWorkspace">
+      <div class="result-head">
+        <div><p class="eyebrow">COMPARISON COMPLETE</p><h2>专家 / 初学者肌肉差异</h2></div>
+        <div class="result-meta"><span><b id="comparisonMuscleCount">—</b> MUSCLE GROUPS</span><span><b>100%</b> TOTAL SHARE</span><button id="newComparisonBtn">新建对比</button></div>
+      </div>
+      <div class="comparison-definition"><b>占比差 = 初学者占比 − 专家占比</b><span class="negative-swatch">负值 · 蓝色 · 占比更低</span><span class="positive-swatch">正值 · 红色 · 占比更高</span></div>
+      <div class="comparison-animation-controls"><button id="comparisonPlayButton" type="button">播放</button><input id="comparisonAnimationTimeline" type="range" min="0" max="1000" value="0"><b id="comparisonAnimationPercent">0%</b><div><button id="comparisonRotateLeft" aria-label="向左旋转">↶</button><button id="comparisonResetView">重置视角</button><button id="comparisonRotateRight" aria-label="向右旋转">↷</button></div></div>
+      <div class="aggregate-animation-grid">
+        <article class="panel aggregate-model-panel">
+          <div class="panel-title"><span>专家 3D 动画</span><code>整段占比</code></div>
+          <canvas id="expertAggregateCanvas"></canvas>
+          <div class="subject-peak"><small>最高占比</small><strong id="expertSharePeakName">—</strong><b id="expertSharePeakValue">0.0%</b></div>
+        </article>
+        <article class="panel aggregate-model-panel">
+          <div class="panel-title"><span>初学者 3D 动画</span><code>整段占比</code></div>
+          <canvas id="noviceAggregateCanvas"></canvas>
+          <div class="subject-peak"><small>最高占比</small><strong id="noviceSharePeakName">—</strong><b id="noviceSharePeakValue">0.0%</b></div>
+        </article>
+        <article class="panel aggregate-model-panel">
+          <div class="panel-title"><span>对比 3D 动画</span><code>整段占比差</code></div>
+          <canvas id="comparisonCanvas"></canvas>
+          <div class="difference-peak"><small>最大占比差</small><strong id="differencePeakName">—</strong><b id="differencePeakValue">0.0 百分点</b></div>
+        </article>
+      </div>
+      <article class="panel comparison-table-panel comparison-table-wide">
+        <div class="panel-title"><span>整段功能性肌群占比</span><input id="comparisonSearch" placeholder="搜索中文肌群或原始肌肉名…"></div>
+        <div class="comparison-columns"><span>肌肉</span><span>专家占比</span><span>初学者占比</span><span>占比差</span></div>
+        <div id="comparisonMuscleList" class="comparison-muscle-list"></div>
+      </article>
+      <div class="result-warning"><b>计算方法</b><span>底层仍计算 118 条 OpenSim 肌肉；显示时将同侧、功能相近的分束求和为肌群。每个人的全部肌群占比合计为 100%；正负不自动代表动作更好或更差。</span></div>
+      <div class="downloads"><a id="comparisonImageDownload" download="muscle_share_difference_3d.png">当前 3D 帧 PNG</a><a id="comparisonCsvDownload" download>原始占比 CSV</a><a id="comparisonJsonDownload" download>原始占比差 JSON</a><a id="expertKinematicsDownload" download>专家动作 MOT</a><a id="expertModelDownload" download>专家配套模型 OSIM</a><a id="noviceKinematicsDownload" download>初学者动作 MOT</a><a id="noviceModelDownload" download>初学者配套模型 OSIM</a><a id="expertActivationDownload" download>专家肌肉激活数据 MOT</a><a id="noviceActivationDownload" download>初学者肌肉激活数据 MOT</a></div>
+    </section>
+  </main>
+  <footer><span>OPENCAP MONOCULAR × OPENSIM</span><span>研究用途 · 单目估计并非力板测量</span></footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

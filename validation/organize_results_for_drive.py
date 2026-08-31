@@ -1,6 +1,7 @@
 import os
 import shutil
 import glob
+from utils.opensim.artifacts import load_artifact_manifest
 
 # Destination directory for the organized results
 DEST_DIR = "organized_results_for_drive"
@@ -36,13 +37,10 @@ def find_and_copy_files(trial_path, dest_trial_path):
     trial_name = os.path.basename(os.path.normpath(dest_trial_path))
 
     # 1. Find and copy model.osim
-    model_search_path = os.path.join(
-        trial_path, "OpenSim", "Model", "*", "LaiUhlrich2022_scaled_no_patella.osim"
-    )
-    model_paths = glob.glob(model_search_path)
-    if model_paths:
-        shutil.copy(model_paths[0], os.path.join(dest_trial_path, "model.osim"))
-    else:
+    try:
+        model_path = load_artifact_manifest(trial_path)["scaled_model"]
+        shutil.copy(model_path, os.path.join(dest_trial_path, "model.osim"))
+    except (FileNotFoundError, ValueError):
         print(f"    - model.osim not found for trial {trial_name}")
 
     # 2. Find and copy ik.mot (non-synced)

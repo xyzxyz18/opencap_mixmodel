@@ -9,6 +9,7 @@ from utils.utils_trc import (
 import os
 from loguru import logger
 from utils.opensim.utils_opensim import runIKTool
+from utils.opensim.artifacts import load_artifact_manifest
 
 
 def calculate_midpoint(trc_file, right_marker, left_marker):
@@ -467,20 +468,13 @@ def run_space_sync_and_ik(
     if marker_wham_path:
         logger.info(f"Wrote synced wham marker data to: {synced_path_wham}")
 
-    repo_path = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    pathGenericSetupFile = os.path.join(
-        repo_path, "utils", "opensim", "IK", "Setup_IK_SMPL.xml"
-    )
+    artifacts = load_artifact_manifest(movement_path)
+    pathGenericSetupFile = artifacts["ik_setup"]
+    scaled_model = artifacts["scaled_model"]
 
     pathOutputMotion = runIKTool(
         pathGenericSetupFile=pathGenericSetupFile,
-        pathScaledModel=os.path.join(
-            movement_path,
-            "OpenSim",
-            "Model",
-            folder,
-            "LaiUhlrich2022_scaled_no_patella.osim",
-        ),
+        pathScaledModel=scaled_model,
         pathTRCFile=synced_path,
         pathOutputFolder=os.path.join(movement_path, "OpenSim", "IK", "shiftedIK"),
     )
@@ -490,13 +484,7 @@ def run_space_sync_and_ik(
     if marker_wham_path:
         pathOutputMotion_wham = runIKTool(
             pathGenericSetupFile=pathGenericSetupFile,
-            pathScaledModel=os.path.join(
-                movement_path,
-                "OpenSim",
-                "Model",
-                folder,
-                "LaiUhlrich2022_scaled_no_patella.osim",
-            ),
+            pathScaledModel=scaled_model,
             pathTRCFile=synced_path_wham,
             pathOutputFolder=os.path.join(movement_path, "OpenSim", "IK", "shiftedIK"),
         )

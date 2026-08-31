@@ -1113,6 +1113,7 @@ def run_mono(request: RunMonoRequest, api_key: bool = Depends(verify_api_key)):
             "print_loss_terms": False,
             "plotting": False,
             "save_video_debug": False,
+            "save_smpl_for_viz": True,
             "output_path": results_path,
             "video_path": video_path,
             "activity": activity,
@@ -1251,60 +1252,15 @@ def run_mono(request: RunMonoRequest, api_key: bool = Depends(verify_api_key)):
         jsonOutputPath = None
 
         try:
-            # Get paths for visualization
-            model_mono_sub_folder = os.path.join(results_path, "OpenSim", "Model")
-
-            # find the folder which does not contain 'wham' in the name
-            try:
-                non_wham_folders = [
-                    x
-                    for x in os.listdir(model_mono_sub_folder)
-                    if "wham" not in x
-                    and os.path.isdir(os.path.join(model_mono_sub_folder, x))
-                ]
-                if not non_wham_folders:
-                    raise FileNotFoundError("No non-WHAM model folder found")
-                model_mono_folder = os.path.join(
-                    model_mono_sub_folder, non_wham_folders[0]
-                )
-            except Exception as e:
-                raise FileNotFoundError(f"Failed to locate model folder: {str(e)}")
-
-            model_mono_file = os.path.join(
-                model_mono_folder, "LaiUhlrich2022_scaled_no_patella.osim"
-            )
-
-            if not os.path.exists(model_mono_file):
-                raise FileNotFoundError(f"Model file not found: {model_mono_file}")
-
-            ik_motion_sub_folder = os.path.join(results_path, "OpenSim", "IK")
-
-            # find the folder which does not contain 'wham' in the name
-            try:
-                non_wham_ik_folders = [
-                    x
-                    for x in os.listdir(ik_motion_sub_folder)
-                    if "wham" not in x
-                    and os.path.isdir(os.path.join(ik_motion_sub_folder, x))
-                ]
-                if not non_wham_ik_folders:
-                    raise FileNotFoundError("No non-WHAM IK folder found")
-                ik_motion_folder = os.path.join(
-                    ik_motion_sub_folder, non_wham_ik_folders[0]
-                )
-            except Exception as e:
-                raise FileNotFoundError(f"Failed to locate IK folder: {str(e)}")
-
-            # Find .mot file
-            try:
-                mot_files = [
-                    x for x in os.listdir(ik_motion_folder) if x.endswith(".mot")
-                ]
-                if not mot_files:
-                    raise FileNotFoundError("No .mot file found in IK folder")
-                ik_motion_file = os.path.join(ik_motion_folder, mot_files[0])
-            except Exception as e:
-                raise FileNotFoundError(f"Failed to locate IK motion file: {str(e)}")
+            manifest_path = output_paths.get("opensim_manifest")
+            if not manifest_path or not os.path.isfile(manifest_path):
+                raise FileNotFoundError("OptimizePose produced no OpenSim artifact manifest")
+            if output_paths.get("pose_source") != "OptimizePose":
+                raise RuntimeError("OpenSim artifacts do not identify OptimizePose as their source")
+            with open(manifest_path, encoding="utf-8") as stream:
+                opensim_artifacts = json.load(stream)
+            model_mono_file = opensim_artifacts["scaled_model"]
+            ik_motion_file = opensim_artifacts["ik_motion"]
 
             output_mono_json_path = os.path.join(results_path, "mono.json")
             output_video_path = os.path.join(results_path, "viewer_mono.webm")

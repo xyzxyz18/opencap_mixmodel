@@ -77,9 +77,27 @@ datadir/
 *.~lock.*
 *.svg
 *.html
+!web/index.html
 
 /jump/
 /WHAM/
 
 .DS_Store
 *.MOV
+
+# Merged-model source assets are versioned; generated OpenSim artifacts remain ignored.
+!utils/opensim/Model/finalmodel/Gait2354_MoBL_ARMS_FullBody.osim
+!utils/opensim/Model/finalmodel/Geometry/
+!utils/opensim/Model/finalmodel/Geometry/**
+!utils/opensim/Model/Gait2354_MoBL_ARMS_FullBody_markers_SMPL.xml
+!utils/opensim/IK/Setup_IK_Gait2354_MoBL_ARMS_FullBody_SMPL.xml
+!utils/opensim/marker_mapping.json
+!utils/opensim/Scaling/fullbody_scale_config.json
+
+# Runtime data, restricted weights and local environments.
+/results/
+/web_runs/
+/uploads/
+/.venv*/
+/camera_intrinsics/
+/checkpoints/

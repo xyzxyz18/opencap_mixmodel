@@ -18,6 +18,7 @@ from optimization import run_optimization
 from WHAM.demo import main_wham
 from utils.utilsCameraPy3 import getVideoRotation
 from utils.convert_to_avi import convert_to_avi
+from utils.opensim.artifacts import load_artifact_manifest
 
 # Add NAS sync utilities
 repo_path = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -330,12 +331,7 @@ def flow(
     output_mono_json_path = os.path.join(
         "/", *pathOutputMotion.split("/")[:-1], "mono.json"
     )
-    model_mono_file = os.path.join(
-        pathOutputMotion.split("IK")[0],
-        "Model",
-        synced_path.split("/")[-2],
-        "LaiUhlrich2022_scaled_no_patella.osim",
-    )
+    model_mono_file = load_artifact_manifest(pathOutputMotion)["scaled_model"]
     generateVisualizerJson(
         modelPath=model_mono_file,
         ikPath=pathOutputMotion,

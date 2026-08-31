@@ -6,23 +6,31 @@ Created on Fri Feb  2 00:03:12 2024
 @author: opencap
 """
 
-import pkg_resources
 import os
 
 
-repo_osim_dir = pkg_resources.resource_filename("utils", "opensim")
+repo_osim_dir = os.path.dirname(os.path.abspath(__file__))
 repo_dir = os.path.abspath(os.path.join(repo_osim_dir, "../", "../"))
 
 
 def defaults():
     defaults = {
         "OPENSIM_MODEL_PATH": os.path.join(
-            repo_osim_dir, "Model", "LaiUhlrich2022.osim"
+            repo_osim_dir, "Model", "finalmodel", "Gait2354_MoBL_ARMS_FullBody.osim"
         ),
-        "OPENSIM_SCALING_SETUP_PATH": os.path.join(
-            repo_osim_dir, "Scaling", "Setup_scaling_LaiUhlrich2022_SMPL.xml"
+        "OPENSIM_MARKER_SET_PATH": os.path.join(
+            repo_osim_dir, "Model", "Gait2354_MoBL_ARMS_FullBody_markers_SMPL.xml"
         ),
-        "OPENSIM_IK_SETUP_PATH": os.path.join(repo_osim_dir, "IK", "Setup_IK_SMPL.xml"),
+        "OPENSIM_SCALE_CONFIG_PATH": os.path.join(
+            repo_osim_dir, "Scaling", "fullbody_scale_config.json"
+        ),
+        "OPENSIM_IK_SETUP_PATH": os.path.join(
+            repo_osim_dir, "IK", "Setup_IK_Gait2354_MoBL_ARMS_FullBody_SMPL.xml"
+        ),
+        "OPENSIM_MARKER_MAPPING_PATH": os.path.join(
+            repo_osim_dir, "marker_mapping.json"
+        ),
+        "OPENSIM_REFERENCE_HEIGHT_M": 1.75,
         "SMPL_NEUTRAL_PATH": os.path.join(
             repo_dir, "WHAM", "dataset", "body_models", "smpl", "SMPL_NEUTRAL.pkl"
         ),

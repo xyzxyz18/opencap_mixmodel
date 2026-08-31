@@ -2,6 +2,7 @@ import os
 import sys
 import webbrowser
 import streamlit as st
+from utils.opensim.artifacts import load_artifact_manifest
 from pathlib import Path
 import time
 from loguru import logger
@@ -1452,12 +1453,9 @@ def run(
                                 output_mono_json_path = os.path.join(
                                     "/", *pathOutputMotion.split("/")[:-1], "mono.json"
                                 )
-                                model_mono_file = os.path.join(
-                                    pathOutputMotion.split("IK")[0],
-                                    "Model",
-                                    synced_path.split("/")[-2],
-                                    "LaiUhlrich2022_scaled_no_patella.osim",
-                                )
+                                model_mono_file = load_artifact_manifest(
+                                    pathOutputMotion
+                                )["scaled_model"]
                                 try:
                                     generateVisualizerJson(
                                         modelPath=model_mono_file,

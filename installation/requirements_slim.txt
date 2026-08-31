@@ -38,6 +38,7 @@ httpx
 
 # Utilities
 python-decouple
+PyYAML>=6.0,<7
 maskpass
 boto3
 tqdm

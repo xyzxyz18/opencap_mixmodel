@@ -1,0 +1,35 @@
+{
+  "schema": "opencap.fullbody-marker-map.v1",
+  "coordinate_transform": {
+    "source": "SMPL/SMPL-X: +X left, +Y up, +Z forward",
+    "target": "OpenSim: +X forward, +Y up, +Z right",
+    "formula": "[z, y, -x]",
+    "units": "m",
+    "ground_offset": "Applied once by the TRC writer using the dynamic sequence global minimum Y"
+  },
+  "markers": [
+    {"name":"MidHip","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":0},"parent_body":"pelvis","local_offset_m":[-0.0882,0.037,0],"anatomy":"pelvis/root joint centre (legacy marker name; not an OpenPose mid-hip point)","uses":["scale","ik"]},
+    {"name":"RHip","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":2},"parent_body":"femur_r","local_offset_m":[0,0,0],"anatomy":"right hip joint centre","uses":["scale","ik"]},
+    {"name":"LHip","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":1},"parent_body":"femur_l","local_offset_m":[0,0,0],"anatomy":"left hip joint centre","uses":["scale","ik"]},
+    {"name":"RKnee","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":5},"parent_body":"tibia_r","local_offset_m":[0,0,0],"anatomy":"right knee joint centre","uses":["scale","ik"]},
+    {"name":"LKnee","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":4},"parent_body":"tibia_l","local_offset_m":[0,0,0],"anatomy":"left knee joint centre","uses":["scale","ik"]},
+    {"name":"RAnkle","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":8},"parent_body":"talus_r","local_offset_m":[0,0,0],"anatomy":"right ankle joint centre","uses":["scale","ik"]},
+    {"name":"LAnkle","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":7},"parent_body":"talus_l","local_offset_m":[0,0,0],"anatomy":"left ankle joint centre","uses":["scale","ik"]},
+    {"name":"Neck","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":12},"parent_body":"torso","local_offset_m":[0.003155,0.4285,0],"anatomy":"neck joint centre","uses":["scale","ik"]},
+    {"name":"RShoulder","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":17},"parent_body":"humerus_r","local_offset_m":[0,0,0],"anatomy":"right glenohumeral joint centre","uses":["scale","ik"]},
+    {"name":"LShoulder","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":16},"parent_body":"humerus_l","local_offset_m":[0,0,0],"anatomy":"left glenohumeral joint centre","uses":["scale","ik"]},
+    {"name":"RElbow","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":19},"parent_body":"ulna_r","local_offset_m":[0,0,0],"anatomy":"right elbow joint centre","uses":["scale","ik"]},
+    {"name":"LElbow","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":18},"parent_body":"ulna_l","local_offset_m":[0,0,0],"anatomy":"left elbow joint centre","uses":["scale","ik"]},
+    {"name":"RWrist","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":21},"parent_body":"proximal_row_r","local_offset_m":[0,0,0],"anatomy":"right wrist joint centre","uses":["scale","ik"]},
+    {"name":"LWrist","source":{"type":"joint","model":"SMPL/SMPL-X native body joints","index":20},"parent_body":"proximal_row_l","local_offset_m":[0,0,0],"anatomy":"left wrist joint centre","uses":["scale","ik"]},
+    {"name":"RHeel","source":{"type":"vertex","model":"SMPL-X","label":"r_calc","index":8634},"parent_body":"calcn_r","local_offset_m":[-0.0262,0.00195,-0.00792],"anatomy":"right calcaneal skin surface","uses":["scale","ik"]},
+    {"name":"LHeel","source":{"type":"vertex","model":"SMPL-X","label":"l_calc","index":8846},"parent_body":"calcn_l","local_offset_m":[-0.0262,0.00195,0.00792],"anatomy":"left calcaneal skin surface","uses":["scale","ik"]},
+    {"name":"RSmallToe","source":{"type":"vertex","model":"SMPL-X","label":"r_5meta","index":8596},"parent_body":"calcn_r","local_offset_m":[0.16877,-0.00805,0.02208],"anatomy":"right fifth-metatarsal skin surface (legacy SmallToe name; not the toe tip)","uses":["scale","ik"]},
+    {"name":"LSmallToe","source":{"type":"vertex","model":"SMPL-X","label":"l_5meta","index":5902},"parent_body":"calcn_l","local_offset_m":[0.16877,-0.00805,-0.02208],"anatomy":"left fifth-metatarsal skin surface (legacy SmallToe name; not the toe tip)","uses":["scale","ik"]}
+  ],
+  "observability": {
+    "lower_limb": "Hip/knee/ankle joint centres do not independently observe femoral or tibial long-axis rotation.",
+    "upper_limb": "Shoulder/elbow/wrist joint centres do not independently observe humeral rotation or forearm pronation.",
+    "mitigation": "IK clamps anatomical coordinate ranges; heel and fifth-metatarsal surface markers additionally observe foot pitch. Unobserved upper-limb twist remains model-constrained and must not be interpreted as directly measured."
+  }
+}

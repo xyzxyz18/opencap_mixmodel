@@ -9,7 +9,6 @@ import torch
 import numpy as np
 from loguru import logger
 import pickle
-from utils.opensim.utils_opensim import smpl_to_smplx_verts, smplx_to_markers
 from utils.utils_optim import pred_smpl
 from slahmr.slahmr.util.loaders import load_smpl_body_model
 from utils.opensim.defaults import defaults

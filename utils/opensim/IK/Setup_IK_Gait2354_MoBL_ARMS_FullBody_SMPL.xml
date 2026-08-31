@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<OpenSimDocument Version="40000">
+  <InverseKinematicsTool name="Gait2354_MoBL_ARMS_FullBody_SMPL_IK">
+    <results_directory>Unassigned</results_directory>
+    <model_file>Unassigned</model_file>
+    <constraint_weight>Inf</constraint_weight>
+    <accuracy>0.0001</accuracy>
+    <IKTaskSet>
+      <objects>
+        <!-- Pelvis and lower-limb joint centres carry the most reliable
+             monocular constraints.  Foot surface points resolve foot pitch. -->
+        <IKMarkerTask name="MidHip"><apply>true</apply><weight>30</weight></IKMarkerTask>
+        <IKMarkerTask name="RHip"><apply>true</apply><weight>25</weight></IKMarkerTask>
+        <IKMarkerTask name="LHip"><apply>true</apply><weight>25</weight></IKMarkerTask>
+        <IKMarkerTask name="RKnee"><apply>true</apply><weight>30</weight></IKMarkerTask>
+        <IKMarkerTask name="LKnee"><apply>true</apply><weight>30</weight></IKMarkerTask>
+        <IKMarkerTask name="RAnkle"><apply>true</apply><weight>30</weight></IKMarkerTask>
+        <IKMarkerTask name="LAnkle"><apply>true</apply><weight>30</weight></IKMarkerTask>
+        <IKMarkerTask name="RHeel"><apply>true</apply><weight>15</weight></IKMarkerTask>
+        <IKMarkerTask name="LHeel"><apply>true</apply><weight>15</weight></IKMarkerTask>
+        <IKMarkerTask name="RSmallToe"><apply>true</apply><weight>15</weight></IKMarkerTask>
+        <IKMarkerTask name="LSmallToe"><apply>true</apply><weight>15</weight></IKMarkerTask>
+        <!-- The merged MoBL chain is constrained by SMPL joint centres, not
+             by the unrelated Lai skin-marker offsets used previously. -->
+        <IKMarkerTask name="Neck"><apply>true</apply><weight>20</weight></IKMarkerTask>
+        <IKMarkerTask name="RShoulder"><apply>true</apply><weight>20</weight></IKMarkerTask>
+        <IKMarkerTask name="LShoulder"><apply>true</apply><weight>20</weight></IKMarkerTask>
+        <IKMarkerTask name="RElbow"><apply>true</apply><weight>25</weight></IKMarkerTask>
+        <IKMarkerTask name="LElbow"><apply>true</apply><weight>25</weight></IKMarkerTask>
+        <IKMarkerTask name="RWrist"><apply>true</apply><weight>25</weight></IKMarkerTask>
+        <IKMarkerTask name="LWrist"><apply>true</apply><weight>25</weight></IKMarkerTask>
+      </objects>
+      <groups />
+    </IKTaskSet>
+    <marker_file>Unassigned</marker_file>
+    <coordinate_file>Unassigned</coordinate_file>
+    <time_range>-Inf Inf</time_range>
+    <report_errors>true</report_errors>
+    <output_motion_file>Unassigned</output_motion_file>
+    <report_marker_locations>true</report_marker_locations>
+  </InverseKinematicsTool>
+</OpenSimDocument>

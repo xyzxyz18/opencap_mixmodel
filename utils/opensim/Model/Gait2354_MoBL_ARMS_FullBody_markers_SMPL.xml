@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<OpenSimDocument Version="40000">
+  <MarkerSet name="Gait2354_MoBL_ARMS_FullBody_SMPL_joint_centres">
+    <objects>
+      <!-- These markers deliberately represent the same joint centres exported
+           by gvhmr_pipeline.py.  Attaching them to child-body origins avoids
+           treating internal SMPL joints as skin-mounted Lai markers. -->
+      <!-- SMPL-X's pelvis/root joint is about 10.3 cm superior to the midpoint
+           of its two hip centres; it is not the OpenPose mid-hip surface point. -->
+      <Marker name="MidHip"><socket_parent_frame>/bodyset/pelvis</socket_parent_frame><location>-0.0882 0.0370 0</location></Marker>
+      <Marker name="RHip"><socket_parent_frame>/bodyset/femur_r</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="LHip"><socket_parent_frame>/bodyset/femur_l</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="RKnee"><socket_parent_frame>/bodyset/tibia_r</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="LKnee"><socket_parent_frame>/bodyset/tibia_l</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="RAnkle"><socket_parent_frame>/bodyset/talus_r</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="LAnkle"><socket_parent_frame>/bodyset/talus_l</socket_parent_frame><location>0 0 0</location></Marker>
+      <!-- Likewise the SMPL neck joint lies superior to the glenohumeral
+           centres.  This offset matches that joint definition. -->
+      <Marker name="Neck"><socket_parent_frame>/bodyset/torso</socket_parent_frame><location>0.003155 0.4285 0</location></Marker>
+      <Marker name="RShoulder"><socket_parent_frame>/bodyset/humerus_r</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="LShoulder"><socket_parent_frame>/bodyset/humerus_l</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="RElbow"><socket_parent_frame>/bodyset/ulna_r</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="LElbow"><socket_parent_frame>/bodyset/ulna_l</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="RWrist"><socket_parent_frame>/bodyset/proximal_row_r</socket_parent_frame><location>0 0 0</location></Marker>
+      <Marker name="LWrist"><socket_parent_frame>/bodyset/proximal_row_l</socket_parent_frame><location>0 0 0</location></Marker>
+      <!-- SMPL-X supplies heel and fifth-metatarsal surface points, so these
+           remain surface markers and provide the foot orientation. -->
+      <Marker name="RHeel"><socket_parent_frame>/bodyset/calcn_r</socket_parent_frame><location>-0.0262 0.00195 -0.00792</location></Marker>
+      <Marker name="LHeel"><socket_parent_frame>/bodyset/calcn_l</socket_parent_frame><location>-0.0262 0.00195 0.00792</location></Marker>
+      <Marker name="RSmallToe"><socket_parent_frame>/bodyset/calcn_r</socket_parent_frame><location>0.16877 -0.00805 0.02208</location></Marker>
+      <Marker name="LSmallToe"><socket_parent_frame>/bodyset/calcn_l</socket_parent_frame><location>0.16877 -0.00805 -0.02208</location></Marker>
+    </objects>
+    <groups />
+  </MarkerSet>
+</OpenSimDocument>
